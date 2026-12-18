@@ -1,77 +1,118 @@
+
+# ==========================================
+# PulseShell - CPU Collector
+# Compatible with variable Linux CPU counters
+# ==========================================
+
 function Get-CpuSnapshot {
+
     $statFile = "/proc/stat"
 
-    if(-not (Test-Path $statFile)){
-        throw "CPU Statistics Unavailabe: $statFile"
+    if (-not (Test-Path $statFile)) {
+        throw "Linux CPU statistics unavailable."
     }
 
     $line = Get-Content -Path $statFile -TotalCount 1
+
     $parts = $line.Trim() -split '\s+'
 
-    if($parts.Count -lt 19 -or $parts[0] -ne "cpu") {
-        throw "Invalid CPU statistics"
+    # Linux requires at least:
+    # cpu user nice system idle
+
+    if ($parts.Count -lt 5 -or $parts[0] -ne "cpu") {
+        throw "Invalid CPU statistics format: $line"
     }
 
-    [long]$total=0
+    # Read up to 8 CPU counters.
+    # Guest and guest_nice are excluded because
+    # they are already included in user and nice.
 
-    for ($i=1; $i -le 8; $i++) {
-        $total +=[long]$parts[$i] 
-    }   
+    [long]$total = 0
 
-    [long]$idle= [long]$parts[4]+[long]$parts[5]
+    $counterCount = [Math]::Min(8, $parts.Count - 1)
+
+    for ($i = 1; $i -le $counterCount; $i++) {
+
+        [long]$counter = 0
+
+        if (-not [long]::TryParse(
+            $parts[$i],
+            [ref]$counter
+        )) {
+            throw "Invalid CPU counter: $($parts[$i])"
+        }
+
+        $total += $counter
+    }
+
+    # Idle + optional I/O wait
+    [long]$idle = [long]$parts[4]
+
+    if ($parts.Count -gt 5) {
+        $idle += [long]$parts[5]
+    }
 
     return [PSCustomObject]@{
         Total = $total
         Idle  = $idle
     }
-
 }
 
+
 function Get-CpuUsage {
-    
-    $previous=Get-CpuSnapshot
-    
+
+    $previous = Get-CpuSnapshot
+
     Start-Sleep -Milliseconds 500
 
     $current = Get-CpuSnapshot
 
-    $totalDelta=$current.Total -$previous.Total
-    $idleDelta=$current.Idle -$previous.Idle
+    $totalDelta = $current.Total - $previous.Total
+    $idleDelta = $current.Idle - $previous.Idle
 
-    if ($totalDelta -le 0){
-        throw "Unable to calculate CPU utilization"
+    if ($totalDelta -le 0 -or $idleDelta -lt 0) {
+        throw "Unable to calculate CPU utilization."
     }
 
-    $usage= (($totalDelta-$idleDelta)/$totalDelta)*100
+    $usage = (
+        ($totalDelta - $idleDelta) / $totalDelta
+    ) * 100
 
-    $usage = [Math]::Max(0, [Math]::Min(100, $usage))
+    $usage = [Math]::Max(
+        0,
+        [Math]::Min(100, $usage)
+    )
 
-    $cpuModel= "Unknown CPU"
+    # CPU model
+    $cpuModel = "Unknown CPU"
 
-    $modelLine= Get-Content /proc/cpuinfo | Select-String -Pattern '^model name\s*:' | Select-Object -First 1
+    $modelLine = Get-Content /proc/cpuinfo |
+        Select-String '^model name\s*:' |
+        Select-Object -First 1
 
-    if ($modelLine){
-        $cpuModel= ($modelLine.Line -split ':', 2)[1].Trim()
+    if ($modelLine) {
+        $cpuModel = ($modelLine.Line -split ':', 2)[1].Trim()
     }
 
-    $cores= @(
-        Get-Content /proc/cpuinfo | Select-String -Pattern '^processor\s*'
+    # Logical CPU cores
+    $cores = @(
+        Get-Content /proc/cpuinfo |
+        Select-String '^processor\s*:'
     ).Count
 
     return [PSCustomObject]@{
-        Usage = [Math]::Round($usage,2)
+        Usage = [Math]::Round($usage, 2)
         Cores = $cores
         Model = $cpuModel
+
         Status = if ($usage -ge 90) {
-            "CRITICAL"    
+            "CRITICAL"
         }
         elseif ($usage -ge 75) {
             "WARNING"
         }
-        else{
+        else {
             "HEALTHY"
         }
     }
-
-
 }

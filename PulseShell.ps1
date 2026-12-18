@@ -51,7 +51,9 @@ function Start-PulseShell {
 
         Write-Host $_.Exception.Message -ForegroundColor Yellow
 
-        exit 1
+        Write-Host "Press Enter to exit..." -ForegroundColor Gray
+
+        Read-Host
     }
 }
 
