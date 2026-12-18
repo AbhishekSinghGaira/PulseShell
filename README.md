@@ -41,7 +41,7 @@ Installation
 
 Clone the repository:
 
-git clone https://github.com/YOUR_USERNAME/PulseShell.git
+git clone https://github.com/AbhishekSinghGaira/PulseShell.git
 
 Navigate to the project directory:
 
