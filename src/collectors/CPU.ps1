@@ -63,13 +63,13 @@ function Get-CpuUsage {
         Cores = $cores
         Model = $cpuModel
         Status = if ($usage -ge 90) {
-            "Critical"    
+            "CRITICAL"    
         }
         elseif ($usage -ge 75) {
-            "Warning"
+            "WARNING"
         }
         else{
-            "Healthy"
+            "HEALTHY"
         }
     }
 

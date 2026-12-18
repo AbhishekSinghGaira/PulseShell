@@ -44,13 +44,13 @@ function Get-MemoryUsage{
         Usage = [Math]::Round($usagePercent,2)
 
         Status = if ($usagePercent -ge 90){
-            "Critical"
+            "CRITICAL"
         }
         elseif ($usagePercent -ge 75) {
-            "Warning"
+            "WARNING"
         }
         else {
-            "Healthy"
+            "HEALTHY"
         }
     }
 }
